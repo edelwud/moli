@@ -250,15 +250,13 @@ pub(crate) use navigation_result::{
 };
 pub(crate) use navigation_traversal_coordinator::abort_history_traversal_admissions;
 pub(crate) use navigation_traversal_execution::apply_authorized_history_traversal_task;
-pub(crate) use performance_runtime::PERFORMANCE_TIME_ORIGIN_SLOT;
-pub(crate) use performance_runtime::performance_slot_number;
 #[cfg(feature = "devtools")]
 pub(crate) use selection_surface::window_selection_is_collapsed;
 pub(crate) use selection_surface::{
     bind_isolated_window_selection_owner, focus_editing_host_selection, selection_value_for_window,
     sync_selection_owner_document_for_window,
 };
-pub(crate) use shared::{dom_time_since_origin_millis, unix_epoch_millis};
+pub(crate) use shared::unix_epoch_millis;
 pub(crate) mod encoded_frames;
 mod specs;
 use moli_webapi::streams::adapter as stream_adapter;
@@ -514,8 +512,7 @@ pub(crate) use self::notification_runtime::{
 };
 pub(crate) use self::performance_runtime::{
     FetchResourceTiming, ResourcePerformanceEntry, bind_document_performance,
-    bind_window_performance_seed, current_performance_time_origin,
-    current_window_performance_time_origin_seed, increment_performance_event_count,
+    bind_window_performance_seed, increment_performance_event_count,
     project_document_lifecycle_timing, record_resource_performance_entry,
     run_resource_timing_buffer_full_task,
 };

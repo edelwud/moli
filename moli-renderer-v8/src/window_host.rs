@@ -1,15 +1,11 @@
 use super::{
     context_bootstrap::CHILD_BROWSING_CONTEXT_HANDLE_SLOT as WINDOW_CHILD_CONTEXT_HANDLE_SLOT,
-    context_bootstrap::PERFORMANCE_TIME_ORIGIN_SLOT,
     context_bootstrap::ResolvedSimpleEventTarget,
-    context_bootstrap::current_performance_time_origin,
-    context_bootstrap::dom_time_since_origin_millis,
     context_bootstrap::event_initialized,
     context_bootstrap::event_is_dispatching,
     context_bootstrap::event_is_mouse_event,
     context_bootstrap::increment_performance_event_count,
     context_bootstrap::mark_event_trusted,
-    context_bootstrap::performance_slot_number,
     context_bootstrap::resolve_event_target,
     context_bootstrap::trusted_script_string_or_type_error,
     document_runtime::{DocumentContentSecurityPolicyViolation, DomHandle, EventTargetHandle},
@@ -49,8 +45,8 @@ use crate::native_bridge::OwnerDispatchScope;
 use crate::web_api_interfaces;
 use moli_webapi::events::{construct_native_event, init::EventInit};
 pub(crate) use moli_webapi::idle_deadline::install_idle_deadline_template_bindings;
+use moli_webapi::performance::clock;
 use moli_webapi::window_values::options::{IdleRequestOptions, WindowPostMessageOptionsArgs};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use url::Url;
 
 mod realtime_animation_frames;
@@ -718,13 +714,19 @@ pub(super) fn window_request_animation_frame_callback<'s>(
     };
 
     let global = scope.get_current_context().global(scope);
-    let now = current_animation_frame_time_ms(scope);
+    let Some(clock) = clock::current(scope) else {
+        rv.set_uint32(0);
+        return;
+    };
+    let sample = moli_time::monotonic_epoch_millis();
+    let now = clock.relative_millis(sample);
     let target_timestamp =
         get_private_value(scope, global, WINDOW_PENDING_ANIMATION_FRAME_TIMESTAMP_SLOT)
             .and_then(|value| value.number_value(scope))
             .filter(|timestamp| *timestamp > now)
             .unwrap_or_else(|| {
-                let timestamp = now + WINDOW_REQUEST_ANIMATION_FRAME_DELAY_MS as f64;
+                let timestamp = clock
+                    .relative_millis(sample + f64::from(WINDOW_REQUEST_ANIMATION_FRAME_DELAY_MS));
                 set_private_value(
                     scope,
                     global,
@@ -1937,28 +1939,11 @@ pub(crate) fn build_window_idle_deadline<'s>(
     } else {
         now_ms + IDLE_CALLBACK_BUDGET_MS
     };
-    let time_origin_ms = current_performance_time_origin(scope);
-    moli_webapi::idle_deadline::build(scope, deadline_ms, time_origin_ms, did_timeout)
+    moli_webapi::idle_deadline::build(scope, deadline_ms, did_timeout)
 }
 
 pub(crate) fn current_time_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO)
-        .as_secs_f64()
-        * 1000.0
-}
-
-fn current_animation_frame_time_ms(scope: &mut v8::PinScope<'_, '_>) -> f64 {
-    let global = scope.get_current_context().global(scope);
-    global
-        .get(scope, v8str(scope, "performance").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .and_then(|performance| {
-            performance_slot_number(scope, performance, PERFORMANCE_TIME_ORIGIN_SLOT)
-        })
-        .map(dom_time_since_origin_millis)
-        .unwrap_or_else(current_time_ms)
+    moli_time::monotonic_epoch_millis()
 }
 
 fn dom_handle_from_marker_value(
